@@ -183,3 +183,64 @@ def retry_sync(
     raise RetryExhaustedError(
         f"Failed after {max_attempts} attempts for {func.__name__}. Last error: {last_exception}"
     ) from last_exception
+
+
+def async_retry(
+    retries: int = 3,
+    delay: float = 2.0,
+    backoff: float = 2.0,
+    logger: logging.Logger | None = None,
+    on_retry: Callable[[Exception, int], None] | None = None,
+) -> Callable[..., Any]:
+    """
+    Decorator for retrying async functions with exponential backoff.
+
+    Args:
+        retries:  Maximum number of retry attempts.
+        delay:    Initial delay between retries (seconds).
+        backoff:  Multiplier applied to delay after each attempt.
+        logger:   Optional logger for retry/failure messages.
+        on_retry: Optional callback(exception, attempt) called before each retry.
+    """
+    import functools
+
+    def decorator(func: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
+        @functools.wraps(func)
+        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+            attempt = 0
+            current_delay = delay
+            while True:
+                try:
+                    return await func(*args, **kwargs)
+                except FATAL_ERRORS as exc:
+                    if logger:
+                        logger.error("Fatal error in %s: %s", func.__name__, exc, exc_info=True)
+                    raise
+                except Exception as exc:
+                    attempt += 1
+                    if attempt >= retries:
+                        if logger:
+                            logger.error("All retry attempts exhausted for %s: %s", func.__name__, exc)
+                        raise
+                    if logger:
+                        logger.warning(
+                            "Attempt %d/%d failed for %s: %s. Retrying in %.2fs",
+                            attempt,
+                            retries,
+                            func.__name__,
+                            exc,
+                            current_delay,
+                        )
+                    # Fire on_retry callback if provided (signature: exc, attempt)
+                    if on_retry:
+                        try:
+                            on_retry(exc, attempt)
+                        except Exception:
+                            pass  # Never let a callback kill the retry loop
+                    await asyncio.sleep(current_delay)
+                    current_delay *= backoff
+
+        return wrapper
+
+    return decorator
+

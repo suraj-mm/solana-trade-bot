@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from binance import AsyncClient
-from binance.error import ClientError
+
 
 from config import (
     BINANCE_API_KEY,

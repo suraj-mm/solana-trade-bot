@@ -57,13 +57,8 @@ async def main() -> None:
     logger.info("Symbol: %s | Timeframes: %s", SYMBOL, ", ".join(TIMEFRAMES))
     logger.info("=" * 80)
 
-    # Initialize database
-    try:
-        init_db()
-        logger.info("Database initialized successfully")
-    except Exception as exc:
-        logger.error("Failed to initialize database: %s", exc, exc_info=True)
-        raise
+    # Database initialization is now handled asynchronously by init_db.py
+    logger.info("Skipping sync database initialization (managed async now)")
 
     # Initialize collectors
     historical = HistoricalCollector()

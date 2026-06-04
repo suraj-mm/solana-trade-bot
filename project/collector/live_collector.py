@@ -23,8 +23,9 @@ from project.config.config import (
     WEBSOCKET_PING_INTERVAL,
     WEBSOCKET_RECONNECT_DELAY,
 )
-from project.database.db import insert_ohlcv, insert_features, fetch_ohlcv_dataframe
+from project.collector.redis_publisher import publisher
 from project.features import build_feature_frame
+from project.database.db import fetch_ohlcv_dataframe
 from project.utils.validators import validate_ohlcv_record, ValidationError
 
 logger = logging.getLogger(__name__)
@@ -98,11 +99,11 @@ class FuturesKlineStreamer:
             # Validate record
             validate_ohlcv_record(record)
 
-            # Persist to database
-            insert_ohlcv([record])
+            # Publish to Redis instead of direct DB insert
+            await publisher.publish_tick(record)
             
             logger.info(
-                "Saved live kline for %s %s at %d (msg#%d)",
+                "Published live kline to Redis for %s %s at %d (msg#%d)",
                 SYMBOL,
                 record["timeframe"],
                 record["timestamp"],
@@ -141,10 +142,10 @@ class FuturesKlineStreamer:
             # Cast timestamp to integer
             latest_feature["timestamp"] = int(latest_feature["timestamp"])
 
-            # Persist to features table
-            insert_features([latest_feature])
+            # Publish to Redis features stream
+            await publisher.publish_features(latest_feature)
             logger.debug(
-                "Updated live features for %s %s at %d",
+                "Published live features to Redis for %s %s at %d",
                 SYMBOL,
                 timeframe,
                 latest_feature["timestamp"],

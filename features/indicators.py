@@ -174,6 +174,85 @@ def compute_rvol(frame: pd.DataFrame, window: int = RVOL_WINDOW) -> pd.Series:
         return pd.Series(dtype="float64")
 
 
+
+def compute_adx(frame: pd.DataFrame, period: int = 14) -> pd.Series:
+    """
+    Compute Average Directional Index (ADX).
+    ADX measures trend strength (not direction) on a scale of 0 to 100.
+    """
+    if frame.empty:
+        logger.warning("ADX computation on empty DataFrame")
+        return pd.Series(dtype="float64")
+
+    if period <= 0:
+        logger.error("Invalid ADX period: %d", period)
+        return pd.Series(dtype="float64")
+
+    try:
+        high = frame["high"]
+        low = frame["low"]
+        close = frame["close"]
+
+        # TR (True Range)
+        tr1 = high - low
+        tr2 = (high - close.shift(1)).abs()
+        tr3 = (low - close.shift(1)).abs()
+        tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+
+        # Directional Movement (+DM and -DM)
+        up_move = high - high.shift(1)
+        down_move = low.shift(1) - low
+
+        plus_dm = pd.Series(0.0, index=frame.index)
+        plus_dm.loc[(up_move > down_move) & (up_move > 0)] = up_move
+
+        minus_dm = pd.Series(0.0, index=frame.index)
+        minus_dm.loc[(down_move > up_move) & (down_move > 0)] = down_move
+
+        # Smoothed True Range and DM (Wilder's Smoothing)
+        tr_smooth = tr.copy()
+        plus_dm_smooth = plus_dm.copy()
+        minus_dm_smooth = minus_dm.copy()
+
+        # First value is simple sum
+        tr_smooth.iloc[period-1] = tr.iloc[0:period].sum()
+        plus_dm_smooth.iloc[period-1] = plus_dm.iloc[0:period].sum()
+        minus_dm_smooth.iloc[period-1] = minus_dm.iloc[0:period].sum()
+
+        # Wilder's smoothing formula: Smoothed = Prev - (Prev/N) + Current
+        for i in range(period, len(frame)):
+            tr_smooth.iloc[i] = tr_smooth.iloc[i-1] - (tr_smooth.iloc[i-1] / period) + tr.iloc[i]
+            plus_dm_smooth.iloc[i] = plus_dm_smooth.iloc[i-1] - (plus_dm_smooth.iloc[i-1] / period) + plus_dm.iloc[i]
+            minus_dm_smooth.iloc[i] = minus_dm_smooth.iloc[i-1] - (minus_dm_smooth.iloc[i-1] / period) + minus_dm.iloc[i]
+
+        # Invalidate values before period
+        tr_smooth.iloc[0:period-1] = float("nan")
+        plus_dm_smooth.iloc[0:period-1] = float("nan")
+        minus_dm_smooth.iloc[0:period-1] = float("nan")
+
+        plus_di = 100 * (plus_dm_smooth / tr_smooth)
+        minus_di = 100 * (minus_dm_smooth / tr_smooth)
+
+        dx = 100 * ((plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, float("nan")))
+
+        # ADX is the smoothed DX using Wilder's smoothing
+        adx = pd.Series(0.0, index=frame.index)
+        if len(dx) >= 2 * period - 1:
+            adx.iloc[2*period-2] = dx.iloc[period-1:2*period-1].mean()
+            for i in range(2 * period - 1, len(dx)):
+                adx.iloc[i] = (adx.iloc[i-1] * (period - 1) + dx.iloc[i]) / period
+
+        logger.debug("Computed ADX(%d) for %d candles", period, len(frame))
+        return adx.fillna(0.0)
+
+    except KeyError as exc:
+        logger.error("Missing required column for ADX: %s", exc)
+        return pd.Series(0.0, index=frame.index)
+    except Exception as exc:
+        logger.error("ADX computation failed: %s", exc, exc_info=True)
+        return pd.Series(0.0, index=frame.index)
+
+
 def build_feature_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """
     Compute all features from OHLCV DataFrame in one pass.

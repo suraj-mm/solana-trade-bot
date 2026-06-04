@@ -71,11 +71,14 @@ BINANCE_API_SECRET: str = _get_env_variable("BINANCE_API_SECRET")
 """API secret for Binance Futures. Never log or expose."""
 
 # ============================================================================
-# DATABASE CONFIGURATION
+# DATABASE & CACHE CONFIGURATION
 # ============================================================================
 
 DATABASE_URL: str = _get_env_variable("DATABASE_URL")
 """PostgreSQL connection string. Format: postgresql://user:password@host:port/dbname"""
+
+REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+"""Redis connection string for PubSub and DOS caching."""
 
 # ============================================================================
 # TRADING PAIR & TIMEFRAMES

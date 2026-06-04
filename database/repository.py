@@ -1,4 +1,3 @@
-git remote remove origin
 """
 Database persistence and query layer for market data.
 

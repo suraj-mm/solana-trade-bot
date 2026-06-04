@@ -80,6 +80,9 @@ BINANCE_API_SECRET: str = _get_env_variable("BINANCE_API_SECRET")
 DATABASE_URL: str = _get_env_variable("DATABASE_URL")
 """PostgreSQL connection string. Format: postgresql://user:password@host:port/dbname"""
 
+REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379")
+"""Redis connection string."""
+
 # ============================================================================
 # TRADING PAIR & TIMEFRAMES
 # ============================================================================
